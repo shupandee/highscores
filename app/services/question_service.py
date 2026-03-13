@@ -5,7 +5,7 @@ from app.models.schemas import Question, QuestionOut
 
 async def get_question_by_id(question_id: str) -> Optional[Question]:
     db = get_database()
-    doc = await db.questions.find_one({"id": question_id})
+    doc = db.questions.find_one({"id": question_id})
     if doc:
         doc.pop("_id", None)
         return Question(**doc)
@@ -14,19 +14,13 @@ async def get_question_by_id(question_id: str) -> Optional[Question]:
 
 async def find_question(
     target_difficulty: float,
-    used_ids: list[str],
+    used_ids: list,
     tolerance: float = 0.15,
 ) -> Optional[Question]:
-    """
-    Find the closest available question to target_difficulty,
-    excluding already-used questions.
-
-    Tries within tolerance first, then widens the search.
-    """
     db = get_database()
 
     for tol in [tolerance, 0.25, 0.40, 1.0]:
-        cursor = db.questions.find(
+        docs = list(db.questions.find(
             {
                 "id": {"$nin": used_ids},
                 "difficulty": {
@@ -34,10 +28,8 @@ async def find_question(
                     "$lte": min(1.0, target_difficulty + tol),
                 },
             }
-        )
-        docs = await cursor.to_list(length=20)
+        ))
         if docs:
-            # Pick the one closest to target difficulty
             docs.sort(key=lambda d: abs(d["difficulty"] - target_difficulty))
             doc = docs[0]
             doc.pop("_id", None)
